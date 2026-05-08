@@ -1,0 +1,10 @@
+{
+  "name": "@meeting-copilot/edge-stub",
+  "private": true,
+  "version": "0.0.1",
+  "description": "最小 HTTP stub：POST /transcribe 与 POST /v1/chat/completions",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

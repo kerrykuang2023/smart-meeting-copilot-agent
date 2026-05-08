@@ -1,0 +1,11 @@
+extends:
+  - recommended
+
+rules:
+  # 脚手架阶段：摘要 / 全局 security / 4xx / license 可在对接鉴权与错误模型后收紧
+  operation-summary: off
+  security-defined: off
+  operation-4xx-response: off
+  info-license: off
+  operation-operationId-unique: error
+  no-unused-components: warn

@@ -1,0 +1,240 @@
+name: CI
+
+
+
+on:
+
+  push:
+
+    branches: [main, master, develop]
+
+  pull_request:
+
+    branches: [main, master, develop]
+
+
+
+jobs:
+
+  openapi:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+
+
+      - uses: actions/setup-node@v4
+
+        with:
+
+          node-version: "20"
+
+          cache: npm
+
+
+
+      - run: npm ci
+
+
+
+      - name: Lint OpenAPI contract
+
+        run: npm run lint:openapi
+
+
+
+  api-integration:
+
+    runs-on: ubuntu-latest
+
+    needs: openapi
+
+    services:
+
+      postgres:
+
+        image: postgres:16-alpine
+
+        env:
+
+          POSTGRES_USER: meeting
+
+          POSTGRES_PASSWORD: meeting_dev
+
+          POSTGRES_DB: meeting_copilot
+
+        ports:
+
+          - 5432:5432
+
+        options: >-
+
+          --health-cmd pg_isready -U meeting -d meeting_copilot
+
+          --health-interval 5s
+
+          --health-timeout 5s
+
+          --health-retries 10
+
+
+
+    env:
+
+      DATABASE_URL: postgresql://meeting:meeting_dev@localhost:5432/meeting_copilot
+
+      NODE_ENV: test
+
+      ORGANIZER_API_TOKEN: harness-ci-org
+
+
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+
+
+      - uses: actions/setup-node@v4
+
+        with:
+
+          node-version: "20"
+
+          cache: npm
+
+
+
+      - run: npm ci
+
+
+
+      - name: Build workspaces + run API integration tests
+
+        run: npm test
+
+
+
+  e2e-playwright:
+
+    runs-on: ubuntu-latest
+
+    needs: openapi
+
+    services:
+
+      postgres:
+
+        image: postgres:16-alpine
+
+        env:
+
+          POSTGRES_USER: meeting
+
+          POSTGRES_PASSWORD: meeting_dev
+
+          POSTGRES_DB: meeting_copilot
+
+        ports:
+
+          - 5432:5432
+
+        options: >-
+
+          --health-cmd pg_isready -U meeting -d meeting_copilot
+
+          --health-interval 5s
+
+          --health-timeout 5s
+
+          --health-retries 10
+
+
+
+    env:
+
+      DATABASE_URL: postgresql://meeting:meeting_dev@localhost:5432/meeting_copilot
+
+      NODE_ENV: test
+
+      ORGANIZER_API_TOKEN: harness-ci-org
+
+      PORT: "3099"
+
+      E2E_API_BASE_URL: http://127.0.0.1:3099
+
+
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+
+
+      - uses: actions/setup-node@v4
+
+        with:
+
+          node-version: "20"
+
+          cache: npm
+
+
+
+      - run: npm ci
+
+
+
+      - run: npm run build
+
+
+
+      - name: Install Playwright Chromium
+
+        run: npx playwright install chromium --with-deps
+
+
+
+      - name: Start API server
+
+        run: |
+
+          node services/api/dist/server.js &
+
+          echo $! > /tmp/api-e2e.pid
+
+          for i in $(seq 1 40); do
+
+            if curl -sf "http://127.0.0.1:3099/api/meetings" >/dev/null; then
+
+              echo "API ready"
+
+              exit 0
+
+            fi
+
+            sleep 0.5
+
+          done
+
+          echo "API failed to become ready"
+
+          exit 1
+
+
+
+      - name: Run Playwright E2E (API + Web/H5 shells)
+
+        run: npm run test:e2e
+
+
+
+      - name: Stop API server
+
+        if: always()
+
+        run: kill $(cat /tmp/api-e2e.pid) || true
+

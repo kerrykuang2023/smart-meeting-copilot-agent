@@ -1,0 +1,569 @@
+openapi: 3.1.0
+info:
+  title: Meeting Copilot API
+  version: 0.1.0
+  description: >
+    契约骨架 — 与 docs/DESIGN-会议智能体.md §5 对齐；正式开发后保持与实现同步。
+servers:
+  - url: /api
+paths:
+  /meetings:
+    post:
+      operationId: createMeeting
+      summary: 创建会议（DRAFT）
+      tags: [Meetings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title:
+                  type: string
+                agendaNotes:
+                  type: string
+                defaultRecipients:
+                  type: array
+                  items:
+                    type: string
+                    format: email
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meeting"
+    get:
+      operationId: listMeetings
+      summary: 会议列表
+      tags: [Meetings]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MeetingSummary"
+  /meetings/{meetingId}:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    get:
+      operationId: getMeeting
+      tags: [Meetings]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meeting"
+  /meetings/{meetingId}/qrcode:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    get:
+      operationId: getMeetingQrcode
+      summary: 参会/主持二维码或 payload
+      tags: [Meetings]
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/start:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: startMeeting
+      summary: 主持人开始（LIVE）
+      tags: [Meetings]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/end:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: endMeeting
+      summary: 主持人结束（ENDING）
+      tags: [Meetings]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/finalize:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: finalizeMeeting
+      summary: 主持人确认收口 ENDING→ENDED（占位；后续可由上传合并自动触发）
+      tags: [Meetings]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/sessions:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: createSession
+      summary: 扫码换取会话（join_secret / host_secret）
+      tags: [Sessions]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                joinSecret:
+                  type: string
+                hostSecret:
+                  type: string
+                displayName:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTokenResponse"
+  /meetings/{meetingId}/presence/heartbeat:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: presenceHeartbeat
+      summary: 更新在场心跳（participant Bearer）
+      tags: [Presence]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/presence:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    get:
+      operationId: listPresence
+      summary: 在场列表（组织者 Bearer 或本场 participant Bearer）
+      tags: [Presence]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+  /uploads/init:
+    post:
+      operationId: initUpload
+      summary: 初始化分片上传（DESIGN §4.3 / F-104）
+      tags: [Uploads]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadInitRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadInitResponse"
+        "400":
+          description: Bad Request
+        "409":
+          description: Conflict
+  /uploads/{uploadId}/chunks/{index}:
+    parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: index
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: X-Chunk-Sha256
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-fA-F0-9]{64}$"
+        description: 分片正文 SHA-256（hex）
+    put:
+      operationId: putChunk
+      summary: 上传单个分片（幂等：相同 index + 相同哈希视为成功）
+      tags: [Uploads]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+        "409":
+          description: Conflict
+  /uploads/{uploadId}/complete:
+    parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: completeUpload
+      summary: 校验分片并合并落盘，写入 assets（F-104）
+      tags: [Uploads]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadCompleteResponse"
+        "400":
+          description: Bad Request
+  /uploads/{uploadId}/status:
+    parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: uploadStatus
+      summary: 续传查询（已接收分片索引）
+      tags: [Uploads]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadStatusResponse"
+  /meetings/{meetingId}/files:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    get:
+      operationId: listMeetingFiles
+      summary: 素材清单（组织者 Bearer）
+      tags: [Meetings]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/transcripts/latest:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    get:
+      operationId: getLatestTranscript
+      summary: 最新成功转写（组织者 Bearer）
+      tags: [Transcripts]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/transcribe:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: transcribeManual
+      summary: 组织者手动选择素材触发 ASR（入队，Worker 消费）
+      tags: [Transcripts]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranscribeEnqueueRequest"
+      responses:
+        "202":
+          description: Accepted
+  /meetings/{meetingId}/transcribe/retry:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: transcribeRetry
+      summary: 新 revision 重试（入队）
+      tags: [Transcripts]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranscribeEnqueueRequest"
+      responses:
+        "202":
+          description: Accepted
+  /meetings/{meetingId}/minutes/generate:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: generateMinutes
+      summary: 调用边缘 LLM 生成纪要（§5.7.2 非空校验）
+      tags: [Minutes]
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateMinutesRequest"
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Bad Request
+  /meetings/{meetingId}/minutes/versions:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    get:
+      operationId: listMinuteVersions
+      tags: [Minutes]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/minutes:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    put:
+      operationId: saveMinutes
+      tags: [Minutes]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveMinutesRequest"
+      responses:
+        "200":
+          description: OK
+  /meetings/{meetingId}/email/send:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    post:
+      operationId: sendEmail
+      summary: 异步发信（SMTP / Mailpit；Worker）
+      tags: [Email]
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendEmailRequest"
+      responses:
+        "202":
+          description: Accepted
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  parameters:
+    meetingId:
+      name: meetingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    MeetingStatus:
+      type: string
+      enum:
+        - DRAFT
+        - LIVE
+        - ENDING
+        - ENDED
+        - ARCHIVED
+    Meeting:
+      type: object
+      required: [id, title, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        agendaNotes:
+          type: string
+        status:
+          $ref: "#/components/schemas/MeetingStatus"
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        defaultRecipients:
+          type: array
+          items:
+            type: string
+            format: email
+    MeetingSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/MeetingStatus"
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+    SessionTokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        role:
+          type: string
+          enum: [host, guest]
+        meetingId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+    UploadInitRequest:
+      type: object
+      required:
+        - uploadId
+        - fileName
+        - mime
+        - totalSize
+        - chunkSize
+        - mediaType
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+        mime:
+          type: string
+        totalSize:
+          type: integer
+          minimum: 1
+        chunkSize:
+          type: integer
+          minimum: 1
+        mediaType:
+          type: string
+          enum: [host_audio, host_video, material]
+    UploadInitResponse:
+      type: object
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        chunkCount:
+          type: integer
+        receivedChunks:
+          type: array
+          items:
+            type: integer
+    UploadStatusResponse:
+      type: object
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [in_progress, completed, failed]
+        receivedChunks:
+          type: array
+          items:
+            type: integer
+        chunkCount:
+          type: integer
+    UploadCompleteResponse:
+      type: object
+      properties:
+        uploadId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [completed]
+        assetId:
+          type: string
+          format: uuid
+        relativePath:
+          type: string
+        checksumSha256:
+          type: string
+    TranscribeEnqueueRequest:
+      type: object
+      required: [assetId]
+      properties:
+        assetId:
+          type: string
+          format: uuid
+    GenerateMinutesRequest:
+      type: object
+      properties:
+        supplementaryText:
+          type: string
+    SaveMinutesRequest:
+      type: object
+      required: [contentBlocks]
+      properties:
+        contentBlocks:
+          type: object
+        editor:
+          type: string
+    SendEmailRequest:
+      type: object
+      properties:
+        recipients:
+          type: array
+          items:
+            type: string
+            format: email
+        minuteVersion:
+          type: integer
