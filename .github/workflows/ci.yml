@@ -152,6 +152,16 @@ jobs:
 
           --health-retries 10
 
+      mailpit:
+
+        image: axllent/mailpit:latest
+
+        ports:
+
+          - 1025:1025
+
+          - 8025:8025
+
 
 
     env:
@@ -165,6 +175,32 @@ jobs:
       PORT: "3099"
 
       E2E_API_BASE_URL: http://127.0.0.1:3099
+
+      E2E_WEB_BASE_URL: http://127.0.0.1:5180
+
+      E2E_H5_BASE_URL: http://127.0.0.1:5181
+
+      PUBLIC_BASE_URL: http://127.0.0.1:5180
+
+      PUBLIC_JOIN_BASE_URL: http://127.0.0.1:5181
+
+      EDGE_ASR_URL: http://127.0.0.1:9080
+
+      EDGE_LLM_URL: http://127.0.0.1:9080/v1/chat/completions
+
+      ASR_AUTO_ENQUEUE_AFTER_MERGE: "true"
+
+      SMTP_HOST: localhost
+
+      SMTP_PORT: "1025"
+
+      SMTP_TLS: "false"
+
+      SMTP_FROM: e2e@meetings.local
+
+      SMTP_USE_JSON_TRANSPORT: "false"
+
+      E2E_MAILPIT_URL: http://127.0.0.1:8025
 
 
 
@@ -188,53 +224,81 @@ jobs:
 
 
 
-      - run: npm run build
-
-
-
       - name: Install Playwright Chromium
 
         run: npx playwright install chromium --with-deps
 
 
 
-      - name: Start API server
+      - name: Start Edge Stub + API + Worker
 
         run: |
+
+          set -e
+
+          node infra/edge-stub/server.mjs &
+
+          echo $! > /tmp/edge-e2e.pid
+
+          for i in $(seq 1 40); do
+
+            if curl -sf "http://127.0.0.1:9080/health" >/dev/null; then
+
+              echo "Edge stub ready"
+
+              break
+
+            fi
+
+            sleep 0.25
+
+          done
+
+          curl -sf "http://127.0.0.1:9080/health" >/dev/null || { echo "Edge stub failed"; exit 1; }
 
           node services/api/dist/server.js &
 
           echo $! > /tmp/api-e2e.pid
 
-          for i in $(seq 1 40); do
+          for i in $(seq 1 60); do
 
             if curl -sf "http://127.0.0.1:3099/api/meetings" >/dev/null; then
 
               echo "API ready"
 
-              exit 0
+              break
 
             fi
 
-            sleep 0.5
+            sleep 0.25
 
           done
 
-          echo "API failed to become ready"
+          curl -sf "http://127.0.0.1:3099/api/meetings" >/dev/null || { echo "API failed"; exit 1; }
 
-          exit 1
+          node services/api/dist/jobs/cli.js &
+
+          echo $! > /tmp/worker-e2e.pid
+
+          echo "Worker started"
 
 
 
-      - name: Run Playwright E2E (API + Web/H5 shells)
+      - name: Run Playwright E2E (API + Web + join-h5 + multi-role)
 
         run: npm run test:e2e
 
 
 
-      - name: Stop API server
+      - name: Stop Edge + API + Worker
 
         if: always()
 
-        run: kill $(cat /tmp/api-e2e.pid) || true
+        run: |
+
+          kill $(cat /tmp/worker-e2e.pid) || true
+
+          kill $(cat /tmp/api-e2e.pid) || true
+
+          kill $(cat /tmp/edge-e2e.pid) || true
 

@@ -15,6 +15,7 @@ async function main() {
   const app = await buildApp(pool, {
     dataRoot: env.dataRoot,
     publicBaseUrl: env.publicBaseUrl,
+    publicJoinBaseUrl: env.publicJoinBaseUrl,
     uploadChunkSizeMb: env.uploadChunkSizeMb,
     uploadMaxFileMb: env.uploadMaxFileMb,
     allowVideoUpload: env.allowVideoUpload,

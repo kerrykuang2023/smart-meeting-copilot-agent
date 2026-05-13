@@ -1,0 +1,14 @@
+FROM node:20-bookworm-slim AS builder
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY packages ./packages
+COPY services ./services
+COPY apps/join-h5 ./apps/join-h5
+
+RUN npm ci && npm run build -w @meeting-copilot/join-h5
+
+FROM nginx:alpine
+COPY --from=builder /app/apps/join-h5/dist /usr/share/nginx/html
+COPY infra/docker/nginx-join.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80

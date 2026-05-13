@@ -9,6 +9,7 @@ import {
   assets,
   transcripts,
   minuteDocuments,
+  emailDeliveryLogs,
 } from "../db/schema.js";
 import type { TranscriptSegment } from "../db/schema.js";
 import { buildRequireOrganizer } from "../auth/organizer-auth.js";
@@ -28,12 +29,19 @@ function transcriptToText(segments: TranscriptSegment[] | null): string {
   return segments.map((s) => s.text).join("\n");
 }
 
+function minuteTemplatePromptSuffix(id?: string): string {
+  if (id === "boardroom") return "偏向管理层决议与风险结论";
+  if (id === "standup") return "简短同步体例，段落精炼";
+  return "标准概要/决议/行动项结构（summary/decisions/actions）";
+}
+
 const transcribeBodySchema = z.object({
   assetId: z.string().uuid(),
 });
 
 const generateMinutesSchema = z.object({
   supplementaryText: z.string().optional(),
+  templateId: z.enum(["standard", "boardroom", "standup"]).optional(),
 });
 
 const saveMinutesSchema = z.object({
@@ -44,6 +52,8 @@ const saveMinutesSchema = z.object({
 const sendEmailSchema = z.object({
   recipients: z.array(z.string().email()).optional(),
   minuteVersion: z.number().int().positive().optional(),
+  includeMinuteKeys: z.array(z.string().min(1)).optional(),
+  attachmentAssetIds: z.array(z.string().uuid()).optional(),
 });
 
 export async function registerOrganizerRoutes(
@@ -234,6 +244,8 @@ export async function registerOrganizerRoutes(
         transcript_text: transcriptText,
         agenda_notes: agendaNotes,
         supplementary_text: supplementaryText,
+        minute_template_id: parsed.data.templateId ?? "standard",
+        minute_template_notes: minuteTemplatePromptSuffix(parsed.data.templateId),
       });
 
       const llmRes = await fetch(llmUrl, {
@@ -275,6 +287,7 @@ export async function registerOrganizerRoutes(
         id: docId,
         meetingId,
         version: nextVersion,
+        templateLabel: parsed.data.templateId ?? null,
         contentBlocks: blocks,
         editor: "organizer-api",
       });
@@ -301,6 +314,7 @@ export async function registerOrganizerRoutes(
           version: minuteDocuments.version,
           createdAt: minuteDocuments.createdAt,
           id: minuteDocuments.id,
+          templateLabel: minuteDocuments.templateLabel,
         })
         .from(minuteDocuments)
         .where(eq(minuteDocuments.meetingId, meetingId))
@@ -387,9 +401,36 @@ export async function registerOrganizerRoutes(
         meetingId,
         recipients,
         minuteVersion: parsed.data.minuteVersion,
+        includeMinuteKeys: parsed.data.includeMinuteKeys,
+        attachmentAssetIds: parsed.data.attachmentAssetIds,
       });
 
       reply.code(202).send({ accepted: true });
     }
+  );
+
+  app.get(
+    "/meetings/:meetingId/email/logs",
+    { preHandler: requireOrg },
+    async (request, reply) => {
+      const meetingId = z
+        .string()
+        .uuid()
+        .parse((request.params as { meetingId: string }).meetingId);
+      const rows = await db
+        .select({
+          id: emailDeliveryLogs.id,
+          status: emailDeliveryLogs.status,
+          recipients: emailDeliveryLogs.recipients,
+          messageId: emailDeliveryLogs.messageId,
+          errorDetail: emailDeliveryLogs.errorDetail,
+          createdAt: emailDeliveryLogs.createdAt,
+        })
+        .from(emailDeliveryLogs)
+        .where(eq(emailDeliveryLogs.meetingId, meetingId))
+        .orderBy(desc(emailDeliveryLogs.createdAt))
+        .limit(40);
+      reply.send({ meetingId, logs: rows });
+    },
   );
 }

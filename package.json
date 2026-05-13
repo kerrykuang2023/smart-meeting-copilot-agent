@@ -10,7 +10,11 @@
 
     "packages/*",
 
-    "services/*"
+    "services/*",
+
+    "apps/web",
+
+    "apps/join-h5"
 
   ],
 
@@ -18,7 +22,11 @@
 
     "lint:openapi": "redocly lint contracts/openapi.yaml",
 
-    "build": "npm run build -w @meeting-copilot/shared-types -w @meeting-copilot/api",
+    "build": "npm run build -w @meeting-copilot/shared-types -w @meeting-copilot/api -w @meeting-copilot/web -w @meeting-copilot/join-h5",
+
+    "dev:web": "npm run dev -w @meeting-copilot/web",
+
+    "dev:join-h5": "npm run dev -w @meeting-copilot/join-h5",
 
     "test": "npm run build && npm run test -w @meeting-copilot/api",
 
@@ -28,11 +36,19 @@
 
     "dev:infra:down": "docker compose -f infra/docker-compose.yml down",
 
+    "docker:stack": "docker compose -f infra/docker-compose.yml -f infra/docker-compose.stack.yml up -d --build",
+
+    "docker:stack:down": "docker compose -f infra/docker-compose.yml -f infra/docker-compose.stack.yml down",
+
+    "docker:stack:logs": "docker compose -f infra/docker-compose.yml -f infra/docker-compose.stack.yml logs -f api worker",
+
+    "docker:stack:ps": "docker compose -f infra/docker-compose.yml -f infra/docker-compose.stack.yml ps -a",
+
     "dev:edge-stub": "node infra/edge-stub/server.mjs",
 
     "worker:harness": "npm run build && npm run worker -w @meeting-copilot/api",
 
-    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
+    "test:e2e": "npm run build && playwright test --config tests/e2e/playwright.config.ts",
 
     "test:e2e:install": "playwright install chromium"
 

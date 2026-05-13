@@ -392,6 +392,18 @@ paths:
       responses:
         "202":
           description: Accepted
+  /meetings/{meetingId}/email/logs:
+    parameters:
+      - $ref: "#/components/parameters/meetingId"
+    get:
+      operationId: listEmailLogs
+      summary: 邮件投递日志（最近条）
+      tags: [Email]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
 components:
   securitySchemes:
     bearerAuth:
@@ -549,6 +561,10 @@ components:
       properties:
         supplementaryText:
           type: string
+        templateId:
+          type: string
+          enum: [standard, boardroom, standup]
+          description: 内置纪要模板（首期无独立模板表）
     SaveMinutesRequest:
       type: object
       required: [contentBlocks]
@@ -567,3 +583,13 @@ components:
             format: email
         minuteVersion:
           type: integer
+        includeMinuteKeys:
+          type: array
+          description: 纪要 content_blocks 中要写入 HTML 正文的键（默认 summary/decisions/actions）
+          items:
+            type: string
+        attachmentAssetIds:
+          type: array
+          items:
+            type: string
+            format: uuid

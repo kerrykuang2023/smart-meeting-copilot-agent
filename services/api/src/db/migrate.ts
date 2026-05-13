@@ -129,6 +129,11 @@ export async function migrate(pool: Pool) {
   `);
 
   await pool.query(`
+    ALTER TABLE minute_documents
+      ADD COLUMN IF NOT EXISTS template_label TEXT
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS email_delivery_logs (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       meeting_id UUID NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,

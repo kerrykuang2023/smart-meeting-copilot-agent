@@ -1,0 +1,108 @@
+# 完整本地栈：Postgres / Redis / Mailpit + Edge Stub + API + Worker
+# 用法（仓库根目录）：
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.stack.yml up -d --build
+# 组织者 Web（nginx→SPA+/api 反代）: http://localhost:8080
+# API 直连（可选）: http://localhost:3000/api/meetings   Mailpit: http://localhost:8025
+
+services:
+  edge-stub:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.edge-stub
+    ports:
+      - "9080:9080"
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.api
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://meeting:meeting_dev@postgres:5432/meeting_copilot
+      REDIS_URL: redis://redis:6379/0
+      ORGANIZER_API_TOKEN: ${ORGANIZER_API_TOKEN:-docker_dev_organizer}
+      EDGE_ASR_URL: http://edge-stub:9080
+      EDGE_LLM_URL: http://edge-stub:9080/v1/chat/completions
+      ASR_AUTO_ENQUEUE_AFTER_MERGE: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS: "false"
+      SMTP_FROM: noreply@meetings.local
+      SMTP_USE_JSON_TRANSPORT: "false"
+      PUBLIC_BASE_URL: http://localhost:8080
+      PUBLIC_JOIN_BASE_URL: http://localhost:8081
+      PORT: "3000"
+      DATA_ROOT: /data/uploads
+    volumes:
+      - api_uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      edge-stub:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:3000/api/meetings >/dev/null || exit 1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.api
+    command: ["node", "services/api/dist/jobs/cli.js"]
+    environment:
+      DATABASE_URL: postgresql://meeting:meeting_dev@postgres:5432/meeting_copilot
+      REDIS_URL: redis://redis:6379/0
+      ORGANIZER_API_TOKEN: ${ORGANIZER_API_TOKEN:-docker_dev_organizer}
+      EDGE_ASR_URL: http://edge-stub:9080
+      EDGE_LLM_URL: http://edge-stub:9080/v1/chat/completions
+      ASR_AUTO_ENQUEUE_AFTER_MERGE: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS: "false"
+      SMTP_FROM: noreply@meetings.local
+      SMTP_USE_JSON_TRANSPORT: "false"
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      edge-stub:
+        condition: service_started
+      mailpit:
+        condition: service_started
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.web
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  join-h5:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.join-h5
+    ports:
+      - "8081:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  api_uploads:

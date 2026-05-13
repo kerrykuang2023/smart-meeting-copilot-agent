@@ -1,0 +1,73 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #0b1020;
+  color: #e8eaef;
+}
+
+a {
+  color: #93c5fd;
+}
+
+.panel {
+  background: #151c2e;
+  border: 1px solid #2a3550;
+  border-radius: 12px;
+  padding: 1rem;
+  margin-top: 0.75rem;
+}
+
+.err {
+  background: #3b1c24;
+  border: 1px solid #a44456;
+  color: #ffc9d2;
+  padding: 0.6rem;
+  border-radius: 8px;
+}
+
+.ok {
+  background: #143828;
+  border: 1px solid #3d8f5c;
+  padding: 0.55rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.btn {
+  font: inherit;
+  cursor: pointer;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid #3b4a6e;
+  background: #243050;
+  color: #e8eaef;
+}
+
+.btn.primary {
+  background: #2563eb;
+  border-color: #3b82f6;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.9rem;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="file"] {
+  font: inherit;
+  padding: 0.45rem;
+  border-radius: 6px;
+  border: 1px solid #2a3550;
+  background: #0f1628;
+  color: #e8eaef;
+}
+
+.muted {
+  color: #94a3b8;
+  font-size: 0.85rem;
+}

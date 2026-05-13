@@ -13,6 +13,8 @@ export type AppEnv = {
   databaseUrl: string;
   dataRoot: string;
   publicBaseUrl: string;
+  /** 参会 H5 入口（生成 guestJoinUrl）；默认与 publicBaseUrl 相同 */
+  publicJoinBaseUrl: string;
   port: number;
   uploadChunkSizeMb: number;
   uploadMaxFileMb: number;
@@ -26,6 +28,8 @@ export function loadEnv(): AppEnv {
     process.env.DATA_ROOT ?? path.resolve(repoRoot, "services/api/data");
   const publicBaseUrl =
     process.env.PUBLIC_BASE_URL ?? "http://localhost:3000";
+  const publicJoinBaseUrl =
+    process.env.PUBLIC_JOIN_BASE_URL ?? publicBaseUrl;
   const port = Number(process.env.PORT ?? "3000");
   const uploadChunkSizeMb = Number(
     process.env.UPLOAD_CHUNK_SIZE_MB ?? "5"
@@ -38,6 +42,7 @@ export function loadEnv(): AppEnv {
     databaseUrl,
     dataRoot,
     publicBaseUrl,
+    publicJoinBaseUrl,
     port,
     uploadChunkSizeMb,
     uploadMaxFileMb,

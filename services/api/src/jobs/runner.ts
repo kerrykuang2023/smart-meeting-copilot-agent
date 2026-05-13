@@ -1,5 +1,7 @@
-import type { Pool } from "pg";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { randomUUID } from "node:crypto";
+import type { Pool } from "pg";
 import nodemailer from "nodemailer";
 import { eq, desc, and } from "drizzle-orm";
 import { createDb } from "../db/index.js";
@@ -288,9 +290,42 @@ async function handleEmail(pool: Pool, job: ClaimedJob): Promise<void> {
       });
 
   const subject = `会议纪要 — ${meeting.title}`;
+  const defaultKeys = ["summary", "decisions", "actions"];
+  const keys =
+    payload.includeMinuteKeys?.filter(Boolean).length ?
+      payload.includeMinuteKeys!
+    : defaultKeys;
+
   const htmlBody = minuteRow
-    ? `<pre>${escapeHtml(JSON.stringify(minuteRow.contentBlocks, null, 2))}</pre>`
+    ? minuteKeysToHtml(
+        minuteRow.contentBlocks as Record<string, unknown>,
+        keys,
+        meeting.title,
+      )
     : `<p>（无纪要正文，会议：${escapeHtml(meeting.title)}）</p>`;
+
+  const nodemailerAttachments: { filename: string; content: Buffer }[] = [];
+  for (const aid of payload.attachmentAssetIds ?? []) {
+    const rows = await db
+      .select()
+      .from(assets)
+      .where(
+        and(eq(assets.id, aid), eq(assets.meetingId, payload.meetingId)),
+      )
+      .limit(1);
+    const a = rows[0];
+    if (!a) continue;
+    const fp = path.join(meeting.storagePath, ...a.relativePath.split("/"));
+    try {
+      const buf = await fs.readFile(fp);
+      nodemailerAttachments.push({
+        filename: path.basename(a.relativePath),
+        content: buf,
+      });
+    } catch {
+      // 跳过单个附件读取失败，正文仍可发送
+    }
+  }
 
   try {
     const info = await transport.sendMail({
@@ -298,6 +333,8 @@ async function handleEmail(pool: Pool, job: ClaimedJob): Promise<void> {
       to: payload.recipients.join(", "),
       subject,
       html: `<html><head><meta charset="UTF-8"/></head><body>${htmlBody}</body></html>`,
+      attachments:
+        nodemailerAttachments.length > 0 ? nodemailerAttachments : undefined,
     });
     const mid =
       typeof info.messageId === "string" ? info.messageId : "sent";
@@ -314,6 +351,25 @@ async function handleEmail(pool: Pool, job: ClaimedJob): Promise<void> {
       .where(eq(emailDeliveryLogs.id, logId));
     await failJobRetry(pool, job.id, msg, job.attempts);
   }
+}
+
+function minuteKeysToHtml(
+  blocks: Record<string, unknown>,
+  keys: string[],
+  meetingTitle: string,
+): string {
+  const parts: string[] = [];
+  for (const k of keys) {
+    if (!Object.prototype.hasOwnProperty.call(blocks, k)) continue;
+    const v = blocks[k];
+    parts.push(
+      `<section><h2>${escapeHtml(k)}</h2><pre>${escapeHtml(JSON.stringify(v, null, 2))}</pre></section>`,
+    );
+  }
+  if (!parts.length) {
+    return `<p>（所选纪要区块无内容 — ${escapeHtml(meetingTitle)}）</p>`;
+  }
+  return parts.join("\n");
 }
 
 function escapeHtml(s: string): string {

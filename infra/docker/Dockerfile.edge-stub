@@ -1,0 +1,8 @@
+FROM node:20-bookworm-slim
+WORKDIR /app
+
+COPY infra/edge-stub/server.mjs ./server.mjs
+
+ENV PORT=9080
+EXPOSE 9080
+CMD ["node", "server.mjs"]

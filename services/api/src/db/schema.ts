@@ -113,6 +113,7 @@ export const minuteDocuments = pgTable(
     id: uuid("id").primaryKey(),
     meetingId: uuid("meeting_id").notNull(),
     version: integer("version").notNull(),
+    templateLabel: text("template_label"),
     contentBlocks: jsonb("content_blocks").$type<MinuteContentBlocks>().notNull(),
     editor: text("editor"),
     createdAt: timestamp("created_at", { withTimezone: true })

@@ -1,5 +1,6 @@
 # 本地 Harness：数据库 + 队列 + 邮件捕获（可选边缘 Stub 另启）
 # 用法：docker compose -f infra/docker-compose.yml up -d
+# 全栈（API + Worker + Edge）：再加 -f infra/docker-compose.stack.yml，见 README「Docker 全栈」
 
 services:
   postgres:

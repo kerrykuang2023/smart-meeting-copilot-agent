@@ -13,6 +13,8 @@ import { registerOrganizerRoutes } from "./routes/organizer.js";
 export type BuildAppOpts = {
   dataRoot: string;
   publicBaseUrl: string;
+  /** 参会链接域名/端口；默认同 publicBaseUrl */
+  publicJoinBaseUrl?: string;
   uploadChunkSizeMb?: number;
   uploadMaxFileMb?: number;
   allowVideoUpload?: boolean;
@@ -47,6 +49,7 @@ export async function buildApp(pool: Pool, opts: BuildAppOpts) {
         db,
         dataRoot: opts.dataRoot,
         publicBaseUrl: opts.publicBaseUrl,
+        publicJoinBaseUrl: opts.publicJoinBaseUrl ?? opts.publicBaseUrl,
       });
       await registerSessionRoutes(scoped, { db });
       await registerMeetingLifecycleRoutes(scoped, { db });

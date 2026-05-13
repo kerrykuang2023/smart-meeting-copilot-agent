@@ -12,6 +12,9 @@ export type EmailJobPayload = {
   meetingId: string;
   recipients: string[];
   minuteVersion?: number;
+  /** 纪要正文包含的块键名，默认 summary/decisions/actions */
+  includeMinuteKeys?: string[];
+  attachmentAssetIds?: string[];
 };
 
 export async function enqueueJob(

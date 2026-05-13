@@ -26,14 +26,17 @@ export type MeetingsRoutesOpts = {
   db: Db;
   dataRoot: string;
   publicBaseUrl: string;
+  /** 生成参会 guest 链接的根 URL（可与组织者 Web 不同端口） */
+  publicJoinBaseUrl: string;
 };
 
 export async function registerMeetingCrudRoutes(
   app: FastifyInstance,
   opts: MeetingsRoutesOpts
 ) {
-  const { db, dataRoot, publicBaseUrl } = opts;
+  const { db, dataRoot, publicBaseUrl, publicJoinBaseUrl } = opts;
   const base = publicBaseUrl.replace(/\/$/, "");
+  const joinRoot = publicJoinBaseUrl.replace(/\/$/, "");
 
   app.post("/meetings", async (request, reply) => {
     const parsed = createBodySchema.safeParse(request.body);
@@ -122,8 +125,8 @@ export async function registerMeetingCrudRoutes(
       return reply.code(404).send({ error: "not_found" });
     }
 
-    const guestJoinUrl = `${base}/join/${row.id}?k=${encodeURIComponent(row.joinSecret)}`;
-    const hostJoinUrl = `${base}/join/${row.id}/host?k=${encodeURIComponent(row.hostSecret)}`;
+    const guestJoinUrl = `${joinRoot}/join/${row.id}?k=${encodeURIComponent(row.joinSecret)}`;
+    const hostJoinUrl = `${joinRoot}/join/${row.id}/host?k=${encodeURIComponent(row.hostSecret)}`;
 
     reply.send({
       meetingId: row.id,
